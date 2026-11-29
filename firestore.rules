@@ -101,5 +101,10 @@ service cloud.firestore {
     match /group_khatma_global_participants/{userId} {
       allow read, write: if false;
     }
+
+    // Idempotency keys make a retried reading request count only once.
+    match /group_khatma_submission_requests/{requestId} {
+      allow read, write: if false;
+    }
   }
 }

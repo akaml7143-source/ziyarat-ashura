@@ -87,7 +87,7 @@ function validateKhatmaInput(data) {
   if (intentions.length < 1 || intentions.length > 20 || intentions.some((value) => value.length > 100)) {
     throw new HttpsError("invalid-argument", "أضف من نية واحدة إلى 20 نية، وبحد أقصى 100 حرف للنية.");
   }
-  return { title, description, intentions };
+  return { title, description, intentions, notifyOnCreate: data.notifyOnCreate !== false };
 }
 
 exports.createGroupKhatma = onCall(async (request) => {
@@ -161,24 +161,34 @@ exports.recordGroupKhatmaReading = onCall(async (request) => {
   const id = String(request.data?.khatmaId || "").trim();
   const intention = String(request.data?.intention || "").trim();
   const dedication = String(request.data?.dedication || "").trim();
+  const requestId = String(request.data?.requestId || "").trim();
   if (!id || !intention) throw new HttpsError("invalid-argument", "اختر الختمة والنية أولاً.");
+  if (!/^[A-Za-z0-9_-]{8,100}$/.test(requestId)) {
+    throw new HttpsError("invalid-argument", "معرّف طلب التسجيل غير صالح.");
+  }
   if (dedication.length > 100) throw new HttpsError("invalid-argument", "الإهداء يجب ألا يتجاوز 100 حرف.");
 
   const khatmaRef = db.collection("group_khatmas").doc(id);
   const statsRef = db.collection("group_khatma_stats").doc(id);
   const globalRef = db.collection("group_khatma_stats").doc("global");
   const cooldownRef = db.collection("group_khatma_user_cooldowns").doc(uid);
+  const requestRef = db.collection("group_khatma_submission_requests").doc(uid + "_" + requestId);
   const khatmaParticipantRef = db.collection("group_khatma_participants").doc(id + "_" + uid);
   const globalParticipantRef = db.collection("group_khatma_global_participants").doc(uid);
   const recentRef = db.collection("group_khatma_recent_reads").doc();
   const now = Timestamp.now();
 
-  await db.runTransaction(async (tx) => {
-    const [khatmaSnap, statsSnap, globalSnap, cooldownSnap, kpSnap, gpSnap] =
+  const alreadyRecorded = await db.runTransaction(async (tx) => {
+    const [khatmaSnap, statsSnap, globalSnap, cooldownSnap, requestSnap, kpSnap, gpSnap] =
       await Promise.all([
         tx.get(khatmaRef), tx.get(statsRef), tx.get(globalRef),
-        tx.get(cooldownRef), tx.get(khatmaParticipantRef), tx.get(globalParticipantRef),
+        tx.get(cooldownRef), tx.get(requestRef),
+        tx.get(khatmaParticipantRef), tx.get(globalParticipantRef),
       ]);
+    if (requestSnap.exists) {
+      if (requestSnap.data()?.khatmaId === id) return true;
+      throw new HttpsError("already-exists", "استُخدم معرّف الطلب لتسجيل آخر.");
+    }
     if (!khatmaSnap.exists || !statsSnap.exists || !globalSnap.exists) {
       throw new HttpsError("not-found", "الختمة غير موجودة أو لم تجهز بعد.");
     }
@@ -217,6 +227,7 @@ exports.recordGroupKhatmaReading = onCall(async (request) => {
       updatedAt: FieldValue.serverTimestamp(),
     });
     tx.set(cooldownRef, { lastRegisteredAt: now });
+    tx.create(requestRef, { khatmaId: id, createdAt: now });
     if (!kpSnap.exists) tx.create(khatmaParticipantRef, { joinedAt: now });
     if (!gpSnap.exists) tx.create(globalParticipantRef, { joinedAt: now });
     tx.create(recentRef, {
@@ -227,7 +238,7 @@ exports.recordGroupKhatmaReading = onCall(async (request) => {
     });
   });
 
-  return { success: true };
+  return { success: true, alreadyRecorded: alreadyRecorded === true };
 });
 
 
@@ -235,7 +246,7 @@ exports.notifyNewGroupKhatma = onDocumentCreated(
   { document: "group_khatmas/{khatmaId}", retry: true },
   async (event) => {
     const data = event.data?.data();
-    if (!data || data.createdBy !== OWNER_UID) return;
+    if (!data || data.createdBy !== OWNER_UID || data.notifyOnCreate === false) return;
     const name = String(data.title || "ختمة جماعية");
     const messages = {
       ar: {

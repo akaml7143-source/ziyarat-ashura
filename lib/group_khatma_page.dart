@@ -12,6 +12,16 @@ const _ownerUid = 'WvoTCtdUdYhbMluOwfwmBg6CJSL2';
 const _gold = Color(0xFFFFD700);
 String _t(String ar, String fa) => appLanguage.value == 'fa' ? fa : ar;
 
+String _formatKhatmaDate(dynamic value) {
+  if (value is! Timestamp) return '';
+  final date = value.toDate().toLocal();
+  final month = date.month.toString().padLeft(2, '0');
+  final day = date.day.toString().padLeft(2, '0');
+  final hour = date.hour.toString().padLeft(2, '0');
+  final minute = date.minute.toString().padLeft(2, '0');
+  return '${date.year}/$month/$day  $hour:$minute';
+}
+
 class GroupKhatmaPage extends StatefulWidget {
   const GroupKhatmaPage({super.key});
   @override
@@ -72,22 +82,38 @@ class _GroupKhatmaPageState extends State<GroupKhatmaPage> {
     final title=TextEditingController(text:old?['title'] as String? ?? '');
     final desc=TextEditingController(text:old?['description'] as String? ?? '');
     final ints=TextEditingController(text:((old?['intentions'] as List?)??const []).join('\n'));
-    final result=await showDialog<Map<String,dynamic>>(context:context,builder:(x)=>AlertDialog(
-      title:Text(old==null?_t('إضافة ختمة جديدة','افزودن ختم جدید'):_t('تعديل الختمة','ویرایش ختم')),
-      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-        TextField(controller:title,maxLength:100,decoration:InputDecoration(labelText:_t('اسم الختمة','نام ختم'))),
-        TextField(controller:desc,maxLines:3,maxLength:500,decoration:InputDecoration(labelText:_t('الوصف والإهداء','توضیحات و اهدا'))),
-        TextField(controller:ints,maxLines:5,decoration:InputDecoration(labelText:_t('النيات، كل نية في سطر مستقل','نیت‌ها، هر نیت در یک خط'))),
-      ])),
-      actions:[
-        TextButton(onPressed:()=>Navigator.pop(x),child:Text(_t('إلغاء','لغو'))),
-        ElevatedButton(onPressed:(){
-          final list=ints.text.split('\n').map((v)=>v.trim()).where((v)=>v.isNotEmpty).toSet().toList();
-          if(title.text.trim().isEmpty||list.isEmpty)return;
-          Navigator.pop(x,{'title':title.text.trim(),'description':desc.text.trim(),'intentions':list});
-        },child:Text(_t('حفظ','ذخیره'))),
-      ],
-    ));
+    bool notifyOnCreate = true;
+    final result=await showDialog<Map<String,dynamic>>(
+      context:context,
+      builder:(x)=>StatefulBuilder(builder:(x,setDialogState)=>AlertDialog(
+        title:Text(old==null?_t('إضافة ختمة جديدة','افزودن ختم جدید'):_t('تعديل الختمة','ویرایش ختم')),
+        content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+          TextField(controller:title,maxLength:100,decoration:InputDecoration(labelText:_t('اسم الختمة','نام ختم'))),
+          TextField(controller:desc,maxLines:3,maxLength:500,decoration:InputDecoration(labelText:_t('الوصف والإهداء','توضیحات و اهدا'))),
+          TextField(controller:ints,maxLines:5,decoration:InputDecoration(labelText:_t('النيات، كل نية في سطر مستقل','نیت‌ها، هر نیت در یک خط'))),
+          if(old==null) SwitchListTile(
+            contentPadding:EdgeInsets.zero,
+            value:notifyOnCreate,
+            onChanged:(value)=>setDialogState(()=>notifyOnCreate=value),
+            title:Text(_t('إرسال إشعار عند نشر الختمة','ارسال اعلان هنگام انتشار ختم')),
+            subtitle:Text(_t('تنبيه المستخدمين بوجود ختمة جديدة.','به کاربران درباره ختم جدید اطلاع داده شود.')),
+          ),
+        ])),
+        actions:[
+          TextButton(onPressed:()=>Navigator.pop(x),child:Text(_t('إلغاء','لغو'))),
+          ElevatedButton(onPressed:(){
+            final list=ints.text.split('\n').map((v)=>v.trim()).where((v)=>v.isNotEmpty).toSet().toList();
+            if(title.text.trim().isEmpty||list.isEmpty)return;
+            Navigator.pop(x,{
+              'title':title.text.trim(),
+              'description':desc.text.trim(),
+              'intentions':list,
+              if(old==null) 'notifyOnCreate':notifyOnCreate,
+            });
+          },child:Text(_t('حفظ','ذخیره'))),
+        ],
+      )),
+    );
     title.dispose();desc.dispose();ints.dispose();return result;
   }
   Future<void> _create() async {
@@ -170,10 +196,12 @@ class _KhatmaTile extends StatelessWidget {
   Widget build(BuildContext context){
     final state=data['status'] as String? ?? 'open';
     final count=(data['intentions'] as List?)?.length??0;
+    final createdAt=_formatKhatmaDate(data['createdAt']);
     return Card(child:ListTile(onTap:open,title:Text(data['title'] as String? ?? '',style:const TextStyle(color:_gold,fontWeight:FontWeight.bold)),
       subtitle:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         if((data['description'] as String? ?? '').isNotEmpty)Text(data['description'] as String),
         Text(_t(state=='open'?'مفتوحة':state=='paused'?'متوقفة مؤقتاً':'مؤرشفة',state=='open'?'باز':state=='paused'?'متوقف':'بایگانی')),
+        if(createdAt.isNotEmpty) Text(_t('تاريخ الإنشاء: $createdAt','تاریخ ایجاد: $createdAt')),
         Text(_t('$count نيات','$count نیت')),
         StreamBuilder<DocumentSnapshot<Map<String,dynamic>>>(stream:FirebaseFirestore.instance.collection('group_khatma_stats').doc(id).snapshots(),builder:(context,s){
           final v=s.data?.data()??const <String,dynamic>{};
@@ -196,7 +224,7 @@ class KhatmaDetailPage extends StatefulWidget {
   State<KhatmaDetailPage> createState()=>_KhatmaDetailPageState();
 }
 class _KhatmaDetailPageState extends State<KhatmaDetailPage>{
-  String? intention;bool busy=false;
+  String? intention;bool busy=false;String? pendingRequestId;
   final dedicationController = TextEditingController();
   @override
   void dispose(){dedicationController.dispose();super.dispose();}
@@ -206,16 +234,27 @@ class _KhatmaDetailPageState extends State<KhatmaDetailPage>{
     await Share.share(_t('أدعوكم للمشاركة في ختمة "$title" ضمن تطبيق زيارة عاشوراء.\nعدد القراءات: $count\nافتحوا التطبيق واختاروا إهداء الزيارة.\n$uri','برای شرکت در ختم "$title" در برنامه زیارت عاشورا دعوتید.\nتعداد قرائت‌ها: $count\n$uri'));
   }
   Future<void> _record()async{
-    if(intention==null||busy)return;setState(()=>busy=true);
+    if(intention==null||busy)return;
+    setState(()=>busy=true);
+    pendingRequestId ??= '\${DateTime.now().microsecondsSinceEpoch}_\${identityHashCode(Object())}';
     try{
-      await FirebaseFunctions.instance.httpsCallable('recordGroupKhatmaReading').call({'khatmaId':widget.id,'intention':intention,'dedication':dedicationController.text.trim()});
+      await FirebaseFunctions.instance.httpsCallable('recordGroupKhatmaReading').call({
+        'khatmaId':widget.id,
+        'intention':intention,
+        'dedication':dedicationController.text.trim(),
+        'requestId':pendingRequestId,
+      });
+      pendingRequestId=null;
       if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(_t('فِي مِيزَانِ حَسَنَاتِكُمْ إِنْ شَاءَ اللهُ','ان‌شاءالله در ترازوی حسنات شما باشد'))));
     }on FirebaseFunctionsException catch(e){
       final ms=e.details is Map?(e.details['retryAfterMs'] as num?)?.toInt():null;
-      final msg=ms!=null&&ms>0?_t('يمكنك تسجيل قراءة جديدة بعد ${(ms/60000).ceil()} دقيقة.','پس از ${(ms/60000).ceil()} دقیقه می‌توانید قرائت دیگری ثبت کنید.'):(e.message??e.code);
+      final msg=ms!=null&&ms>0?_t('يمكنك تسجيل قراءة جديدة بعد \${(ms/60000).ceil()} دقيقة.','پس از \${(ms/60000).ceil()} دقیقه می‌توانید قرائت دیگری ثبت کنید.'):(e.message??e.code);
       if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(msg)));
-    }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}
-    finally{if(mounted)setState(()=>busy=false);}
+    }catch(e){
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));
+    }finally{
+      if(mounted)setState(()=>busy=false);
+    }
   }
   @override
   Widget build(BuildContext context)=>Scaffold(
@@ -228,13 +267,16 @@ class _KhatmaDetailPageState extends State<KhatmaDetailPage>{
       if(!k.hasData)return const Center(child:CircularProgressIndicator());
       if(!k.data!.exists)return Center(child:Text(_t('الختمة غير موجودة.','ختم یافت نشد.')));
       final d=k.data!.data()!;final ints=(d['intentions'] as List?)?.whereType<String>().toList()??<String>[];
-      final open=(d['status'] as String? ??'open')=='open';
+      final status=d['status'] as String? ?? 'open';
+      final open=status=='open';
+      final createdAt=_formatKhatmaDate(d['createdAt']);
       if(intention!=null&&!ints.contains(intention))intention=null;
       return StreamBuilder<DocumentSnapshot<Map<String,dynamic>>>(stream:FirebaseFirestore.instance.collection('group_khatma_stats').doc(widget.id).snapshots(),builder:(context,s){
         final v=s.data?.data()??const <String,dynamic>{};final counts=Map<String,dynamic>.from(v['intentionCounts'] as Map? ?? const {});
         return ListView(padding:const EdgeInsets.all(16),children:[
           Text(d['title'] as String? ?? '',textAlign:TextAlign.center,style:const TextStyle(color:_gold,fontSize:23,fontWeight:FontWeight.bold)),
           if((d['description'] as String? ??'').isNotEmpty)Text(d['description'] as String,textAlign:TextAlign.center),
+          if(createdAt.isNotEmpty)Text(_t('تاريخ إنشاء الختمة: $createdAt','تاریخ ایجاد ختم: $createdAt'),textAlign:TextAlign.center),
           Row(children:[
             Expanded(child:_Number(label:_t('قراءات الختمة','قرائت‌های ختم'),value:(v['totalReadings'] as num?)?.toInt()??0)),
             Expanded(child:_Number(label:_t('المشاركون','شرکت‌کنندگان'),value:(v['totalParticipants'] as num?)?.toInt()??0)),
@@ -242,7 +284,7 @@ class _KhatmaDetailPageState extends State<KhatmaDetailPage>{
           Text(_t('اختر نية الزيارة','نیت زیارت را انتخاب کنید'),style:const TextStyle(color:_gold,fontSize:18,fontWeight:FontWeight.bold)),
           ...ints.map((name)=>Card(child:RadioListTile<String>(value:name,groupValue:intention,onChanged:open?(x)=>setState(()=>intention=x):null,title:Text(name),secondary:Text('${counts[name]??0}',style:const TextStyle(color:_gold))))),
           if(open) TextField(controller:dedicationController,maxLength:100,decoration:InputDecoration(labelText:_t('إهداء إلى شخص أو فئة (اختياري)','اهدا به شخص یا گروه (اختیاری)'),helperText:_t('سيظهر المُهدى إليه فقط، دون اسم المشارك.','فقط نام دریافت‌کننده نمایش داده می‌شود، نه نام شرکت‌کننده.'))),
-          if(!open)Text(_t('المشاركة متوقفة مؤقتاً.','مشارکت متوقف است.'),textAlign:TextAlign.center)
+          if(!open)Text(status=='archived'?_t('هذه الختمة مؤرشفة؛ الأعداد محفوظة ولا تُقبل قراءات جديدة.','این ختم بایگانی شده است؛ آمار محفوظ است و قرائت جدید پذیرفته نمی‌شود.'):_t('المشاركة متوقفة مؤقتاً.','مشارکت متوقف است.'),textAlign:TextAlign.center)
           else ElevatedButton.icon(onPressed:intention==null||busy?null:_record,icon:busy?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.check_circle),label:Text(_t('أتممت قراءة الزيارة كاملة','قرائت کامل زیارت را انجام دادم'))),
           Text(_t('يجب الانتظار 15 دقيقة بين كل تسجيل وآخر.','بین هر ثبت قرائت باید ۱۵ دقیقه فاصله باشد.'),textAlign:TextAlign.center),
           const SizedBox(height:15),
@@ -255,7 +297,12 @@ class _KhatmaDetailPageState extends State<KhatmaDetailPage>{
               final dateText=date==null?'':'${date.year}/${date.month.toString().padLeft(2,'0')}/${date.day.toString().padLeft(2,'0')}  ${date.hour.toString().padLeft(2,'0')}:${date.minute.toString().padLeft(2,'0')}';
               final recipient=(read['dedication'] as String? ?? '').trim();
               final subtitle=recipient.isEmpty?dateText:'${_t('إهداء إلى','اهدا به')} $recipient\n$dateText';
-              return ListTile(dense:true,title:Text(read['intention'] as String? ?? ''),subtitle:Text(subtitle),leading:const Icon(Icons.check_circle_outline,color:_gold));
+              return ListTile(
+                dense:true,
+                title:Text(dateText.isEmpty?_t('وقت التسجيل غير متاح','زمان ثبت نامشخص است'):dateText),
+                subtitle:recipient.isEmpty?null:Text('${_t('إهداء إلى','اهدا به')} $recipient'),
+                leading:const Icon(Icons.check_circle_outline,color:_gold),
+              );
             }).toList());
           }),
         ]);
