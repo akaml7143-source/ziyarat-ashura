@@ -236,7 +236,7 @@ class _KhatmaDetailPageState extends State<KhatmaDetailPage>{
   Future<void> _record()async{
     if(intention==null||busy)return;
     setState(()=>busy=true);
-    pendingRequestId ??= '\${DateTime.now().microsecondsSinceEpoch}_\${identityHashCode(Object())}';
+    pendingRequestId ??= '${DateTime.now().microsecondsSinceEpoch}_${identityHashCode(Object())}';
     try{
       await FirebaseFunctions.instance.httpsCallable('recordGroupKhatmaReading').call({
         'khatmaId':widget.id,
@@ -248,7 +248,7 @@ class _KhatmaDetailPageState extends State<KhatmaDetailPage>{
       if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(_t('فِي مِيزَانِ حَسَنَاتِكُمْ إِنْ شَاءَ اللهُ','ان‌شاءالله در ترازوی حسنات شما باشد'))));
     }on FirebaseFunctionsException catch(e){
       final ms=e.details is Map?(e.details['retryAfterMs'] as num?)?.toInt():null;
-      final msg=ms!=null&&ms>0?_t('يمكنك تسجيل قراءة جديدة بعد \${(ms/60000).ceil()} دقيقة.','پس از \${(ms/60000).ceil()} دقیقه می‌توانید قرائت دیگری ثبت کنید.'):(e.message??e.code);
+      final msg=ms!=null&&ms>0?_t('يمكنك تسجيل قراءة جديدة بعد ${(ms/60000).ceil()} دقيقة.','پس از ${(ms/60000).ceil()} دقیقه می‌توانید قرائت دیگری ثبت کنید.'):(e.message??e.code);
       if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(msg)));
     }catch(e){
       if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));
