@@ -183,72 +183,142 @@ class _GroupKhatmaPageState extends State<GroupKhatmaPage> {
       const SizedBox(height: 12),
       Text(error!, textAlign: TextAlign.center, style: TextStyle(color: colors.onSurface)),
       const SizedBox(height: 16),
-      if (isOwner) FilledButton.icon(onPressed: _create, icon: const Icon(Icons.add_rounded), label: Text(_t('إضافة ختمة جديدة','افزودن ختم جدید')))
-      else OutlinedButton.icon(onPressed: _login, icon: const Icon(Icons.admin_panel_settings_outlined), label: Text(_t('دخول الإدارة','ورود مدیریت'))),
+      if (isOwner)
+        FilledButton.icon(onPressed: _create, icon: const Icon(Icons.add_rounded), label: Text(_t('إنشاء ختمة جديدة','افزودن ختم جدید')))
+      else
+        OutlinedButton.icon(onPressed: _login, icon: const Icon(Icons.admin_panel_settings_outlined), label: Text(_t('دخول الإدارة','ورود مدیریت'))),
     ]);
+
     return StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(
       stream: FirebaseFirestore.instance.collection('group_khatmas').orderBy('createdAt', descending: true).snapshots(),
       builder: (context, s) {
         if (s.hasError) return ListView(padding: const EdgeInsets.all(16), children: [
           const _GlobalStats(),
           const SizedBox(height: 14),
-          if (isOwner) FilledButton.icon(onPressed: _create, icon: const Icon(Icons.add_rounded), label: Text(_t('إضافة ختمة جديدة','افزودن ختم جدید')))
-          else Align(alignment: AlignmentDirectional.centerEnd, child: TextButton.icon(onPressed: _login, icon: const Icon(Icons.admin_panel_settings_outlined), label: Text(_t('دخول الإدارة','ورود مدیریت')))),
-          const SizedBox(height: 12),
           Text(_t('تعذر تحميل الختمات. يمكنك المحاولة لاحقاً.','بارگذاری ختم‌ها ناموفق بود. بعداً دوباره تلاش کنید.'), textAlign: TextAlign.center, style: TextStyle(color: colors.onSurfaceVariant)),
+          if (isOwner) FilledButton.icon(onPressed: _create, icon: const Icon(Icons.add_rounded), label: Text(_t('إنشاء ختمة جديدة','افزودن ختم جدید'))),
         ]);
         if (!s.hasData) return Center(child: CircularProgressIndicator(color: colors.primary));
+
         final docs = s.data!.docs;
-        return ListView(padding: const EdgeInsets.fromLTRB(14, 12, 14, 24), children: [
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(22),
-              gradient: LinearGradient(begin: AlignmentDirectional.topStart, end: AlignmentDirectional.bottomEnd, colors: [colors.primary, colors.primaryContainer]),
+        final available = docs.where((doc) => (doc.data()['status'] as String? ?? 'open') == 'open').toList();
+        final paused = docs.where((doc) => (doc.data()['status'] as String? ?? 'open') == 'paused').toList();
+        final archived = docs.where((doc) => (doc.data()['status'] as String? ?? 'open') == 'archived').toList();
+
+        Widget khatmaList(List<QueryDocumentSnapshot<Map<String,dynamic>>> items) {
+          if (items.isEmpty) {
+            return Center(child: Padding(
+              padding: const EdgeInsets.all(28),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.volunteer_activism_outlined, size: 38, color: colors.primary.withOpacity(.75)),
+                const SizedBox(height: 10),
+                Text(_t('لا توجد ختمات في هذا القسم حالياً.','در حال حاضر ختمی در این بخش نیست.'), textAlign: TextAlign.center, style: TextStyle(color: colors.onSurfaceVariant)),
+              ]),
+            ));
+          }
+          return ListView.separated(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 18),
+            itemCount: items.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 2),
+            itemBuilder: (context, index) {
+              final doc = items[index];
+              final data = doc.data();
+              return _KhatmaTile(
+                id: doc.id,
+                data: data,
+                admin: isOwner,
+                open: () => Navigator.push(context, MaterialPageRoute(builder: (_) => KhatmaDetailPage(id: doc.id))),
+                edit: () => _edit(doc.id, data),
+                status: (value) => _status(doc.id, value),
+              );
+            },
+          );
+        }
+
+        return DefaultTabController(
+          length: 3,
+          child: Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(22),
+                  gradient: LinearGradient(
+                    begin: AlignmentDirectional.topStart,
+                    end: AlignmentDirectional.bottomEnd,
+                    colors: [colors.primary, colors.primaryContainer],
+                  ),
+                ),
+                child: Row(children: [
+                  Container(
+                    width: 48, height: 48,
+                    decoration: BoxDecoration(color: colors.onPrimary.withOpacity(.14), borderRadius: BorderRadius.circular(15)),
+                    child: Icon(Icons.volunteer_activism_rounded, color: colors.onPrimary, size: 27),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(_t('إهداء الزيارة','اهدای زیارت'), style: TextStyle(color: colors.onPrimary, fontSize: 20, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 3),
+                    Text(_t('ختمات جماعية لثواب الزيارة','ختم‌های گروهی برای ثواب زیارت'), style: TextStyle(color: colors.onPrimary.withOpacity(.88), fontSize: 12)),
+                  ])),
+                ]),
+              ),
             ),
-            child: Row(children: [
-              Container(width: 54, height: 54, decoration: BoxDecoration(color: colors.onPrimary.withOpacity(.13), borderRadius: BorderRadius.circular(17)), child: Icon(Icons.auto_awesome_rounded, color: colors.onPrimary, size: 30)),
-              const SizedBox(width: 14),
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(_t('الختمات الجماعية','ختم‌های گروهی'), style: TextStyle(color: colors.onPrimary, fontSize: 21, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 4),
-                Text(_t('نجتمع على ذكر الله وإهداء ثواب الزيارة','همراه در یاد خدا و اهدای ثواب زیارت'), style: TextStyle(color: colors.onPrimary.withOpacity(.88), fontSize: 12)),
-              ])),
-            ]),
-          ),
-          const SizedBox(height: 14),
-          const _GlobalStats(),
-          const SizedBox(height: 14),
-          if (isOwner) SizedBox(width: double.infinity, child: FilledButton.icon(
-            style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15))),
-            onPressed: _create, icon: const Icon(Icons.add_circle_outline_rounded),
-            label: Text(_t('إضافة ختمة جديدة','افزودن ختم جدید'), style: const TextStyle(fontWeight: FontWeight.bold)),
-          )) else Align(alignment: AlignmentDirectional.centerEnd, child: TextButton.icon(onPressed: _login, icon: const Icon(Icons.admin_panel_settings_outlined), label: Text(_t('دخول الإدارة','ورود مدیریت')))),
-          const SizedBox(height: 20),
-          Row(children: [
-            Container(width: 4, height: 23, decoration: BoxDecoration(color: colors.primary, borderRadius: BorderRadius.circular(5))),
-            const SizedBox(width: 9),
-            Text(_t('الختمات المتاحة','ختم‌های موجود'), style: TextStyle(color: colors.onSurface, fontSize: 18, fontWeight: FontWeight.bold)),
-            const Spacer(),
-            Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), decoration: BoxDecoration(color: colors.primaryContainer, borderRadius: BorderRadius.circular(20)), child: Text('${docs.length}', style: TextStyle(color: colors.onPrimaryContainer, fontWeight: FontWeight.bold))),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(14, 10, 14, 0),
+              child: _GlobalStats(),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+              child: Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(color: colors.surfaceContainerHighest, borderRadius: BorderRadius.circular(17)),
+                child: TabBar(
+                  indicator: BoxDecoration(color: colors.primary, borderRadius: BorderRadius.circular(13)),
+                  indicatorSize: TabBarIndicatorSize.tab,
+                  dividerColor: Colors.transparent,
+                  labelColor: colors.onPrimary,
+                  unselectedLabelColor: colors.onSurfaceVariant,
+                  labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                  tabs: [
+                    Tab(text: _t('العامة','عمومی')),
+                    Tab(text: _t('المتوقفة','متوقف')),
+                    Tab(text: _t('المؤرشفة','بایگانی')),
+                  ],
+                ),
+              ),
+            ),
+            Expanded(child: TabBarView(children: [
+              khatmaList(available),
+              khatmaList(paused),
+              khatmaList(archived),
+            ])),
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: isOwner
+                    ? FilledButton.icon(
+                        onPressed: _create,
+                        icon: const Icon(Icons.add_rounded),
+                        label: Text(_t('إنشاء ختمة جديدة','افزودن ختم جدید'), style: const TextStyle(fontWeight: FontWeight.bold)),
+                        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15))),
+                      )
+                    : OutlinedButton.icon(
+                        onPressed: _login,
+                        icon: const Icon(Icons.admin_panel_settings_outlined),
+                        label: Text(_t('دخول الإدارة','ورود مدیریت')),
+                        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15))),
+                      ),
+                ),
+              ),
+            ),
           ]),
-          const SizedBox(height: 10),
-          if (docs.isEmpty) Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(color: colors.surface, borderRadius: BorderRadius.circular(18), border: Border.all(color: colors.outlineVariant)),
-            child: Column(children: [
-              Icon(Icons.menu_book_rounded, size: 38, color: colors.primary),
-              const SizedBox(height: 9),
-              Text(_t('لا توجد ختمات مضافة حالياً.','هنوز ختمی افزوده نشده است.'), style: TextStyle(color: colors.onSurfaceVariant)),
-            ]),
-          ),
-          ...docs.map((doc) {
-            final d = doc.data();
-            return _KhatmaTile(id: doc.id, data: d, admin: isOwner,
-              open: () => Navigator.push(context, MaterialPageRoute(builder: (_) => KhatmaDetailPage(id: doc.id))),
-              edit: () => _edit(doc.id, d), status: (v) => _status(doc.id, v));
-          }),
-        ]);
+        );
       },
     );
   }
@@ -262,24 +332,29 @@ class _GlobalStats extends StatelessWidget {
     return StreamBuilder<DocumentSnapshot<Map<String,dynamic>>>(
       stream: FirebaseFirestore.instance.collection('group_khatma_stats').doc('global').snapshots(),
       builder: (context, s) {
-        final d = s.data?.data() ?? const <String,dynamic>{};
+        final data = s.data?.data() ?? const <String,dynamic>{};
         return Container(
-          padding: const EdgeInsets.fromLTRB(14, 15, 14, 12),
-          decoration: BoxDecoration(color: colors.surface, borderRadius: BorderRadius.circular(20), border: Border.all(color: colors.outlineVariant),
-            boxShadow: [BoxShadow(color: colors.shadow.withOpacity(.05), blurRadius: 12, offset: const Offset(0, 4))]),
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 11),
+          decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(19),
+            border: Border.all(color: colors.outlineVariant),
+            boxShadow: [BoxShadow(color: colors.shadow.withOpacity(.045), blurRadius: 10, offset: const Offset(0, 3))],
+          ),
           child: Column(children: [
             Row(children: [
-              Icon(Icons.insights_rounded, color: colors.primary), const SizedBox(width: 8),
-              Text(_t('إحصائيات الأثر الجماعي','آمار اثر گروهی'), style: TextStyle(color: colors.onSurface, fontSize: 16, fontWeight: FontWeight.bold)),
-            ]),
-            const SizedBox(height: 13),
-            Row(children: [
-              Expanded(child: _Number(label: _t('إجمالي القراءات','مجموع قرائت‌ها'), value: (d['totalReadings'] as num?)?.toInt() ?? 0)),
-              Container(width: 1, height: 48, color: colors.outlineVariant),
-              Expanded(child: _Number(label: _t('المشاركون','شرکت‌کنندگان'), value: (d['totalParticipants'] as num?)?.toInt() ?? 0)),
+              Icon(Icons.insights_rounded, color: colors.primary, size: 19),
+              const SizedBox(width: 7),
+              Text(_t('أثر الزيارة الجماعي','اثر گروهی زیارت'), style: TextStyle(color: colors.onSurface, fontSize: 14, fontWeight: FontWeight.bold)),
             ]),
             const SizedBox(height: 10),
-            Text(_t('عداد الختمات الجماعية فقط، مستقل تماماً عن عداد زيارة عاشوراء الخاص.','این شمارنده فقط برای ختم‌های گروهی است و از شمارنده شخصی زیارت عاشورا جداست.'), textAlign: TextAlign.center, style: TextStyle(color: colors.onSurfaceVariant, fontSize: 11)),
+            Row(children: [
+              Expanded(child: _Number(label: _t('إجمالي القراءات','مجموع قرائت‌ها'), value: (data['totalReadings'] as num?)?.toInt() ?? 0)),
+              Container(width: 1, height: 42, color: colors.outlineVariant),
+              Expanded(child: _Number(label: _t('المشاركون','شرکت‌کنندگان'), value: (data['totalParticipants'] as num?)?.toInt() ?? 0)),
+            ]),
+            const SizedBox(height: 7),
+            Text(_t('عداد الختمات الجماعية فقط، مستقل عن عداد الزيارة الشخصي.','این شمارنده فقط برای ختم‌های گروهی و جدا از شمارنده شخصی زیارت است.'), textAlign: TextAlign.center, style: TextStyle(color: colors.onSurfaceVariant, fontSize: 10)),
           ]),
         );
       },
@@ -288,87 +363,118 @@ class _GlobalStats extends StatelessWidget {
 }
 
 class _Number extends StatelessWidget {
-  final String label; final int value;
+  final String label;
+  final int value;
   const _Number({required this.label, required this.value});
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Column(children: [
-      Text('$value', style: TextStyle(color: colors.primary, fontSize: 27, fontWeight: FontWeight.w800)),
-      const SizedBox(height: 3),
-      Text(label, textAlign: TextAlign.center, style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12)),
+      Text('$value', style: TextStyle(color: colors.primary, fontSize: 24, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 2),
+      Text(label, textAlign: TextAlign.center, style: TextStyle(color: colors.onSurfaceVariant, fontSize: 11)),
     ]);
   }
 }
 
 class _KhatmaTile extends StatelessWidget {
-  final String id; final Map<String,dynamic> data; final bool admin;
-  final VoidCallback open, edit; final ValueChanged<String> status;
+  final String id;
+  final Map<String,dynamic> data;
+  final bool admin;
+  final VoidCallback open, edit;
+  final ValueChanged<String> status;
   const _KhatmaTile({required this.id, required this.data, required this.admin, required this.open, required this.edit, required this.status});
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final state = data['status'] as String? ?? 'open';
-    final count = (data['intentions'] as List?)?.length ?? 0;
+    final intentionsCount = (data['intentions'] as List?)?.length ?? 0;
     final createdAt = _formatKhatmaDate(data['createdAt']);
-    final stateText = _t(state == 'open' ? 'مفتوحة' : state == 'paused' ? 'متوقفة مؤقتاً' : 'مؤرشفة', state == 'open' ? 'باز' : state == 'paused' ? 'متوقف' : 'بایگانی');
+    final stateText = _t(
+      state == 'open' ? 'مفتوحة' : state == 'paused' ? 'متوقفة مؤقتاً' : 'مؤرشفة',
+      state == 'open' ? 'باز' : state == 'paused' ? 'متوقف' : 'بایگانی',
+    );
     final stateIcon = state == 'open' ? Icons.check_circle_rounded : state == 'paused' ? Icons.pause_circle_filled_rounded : Icons.archive_rounded;
+
     return Card(
-      margin: const EdgeInsets.only(bottom: 10), elevation: 0, color: colors.surface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: colors.outlineVariant)),
+      margin: const EdgeInsets.only(bottom: 10),
+      elevation: 0,
+      color: colors.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(19), side: BorderSide(color: colors.outlineVariant)),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(onTap: open, child: Padding(
-        padding: const EdgeInsets.fromLTRB(15, 13, 10, 13),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Container(width: 42, height: 42, decoration: BoxDecoration(color: colors.primaryContainer, borderRadius: BorderRadius.circular(13)), child: Icon(Icons.menu_book_rounded, color: colors.onPrimaryContainer)),
-            const SizedBox(width: 11),
-            Expanded(child: Text(data['title'] as String? ?? '', style: TextStyle(color: colors.onSurface, fontWeight: FontWeight.bold, fontSize: 16), maxLines: 2, overflow: TextOverflow.ellipsis)),
-            if (admin) PopupMenuButton<String>(
-              tooltip: _t('إدارة الختمة','مدیریت ختم'),
-              onSelected: (v) { if (v == 'edit') { edit(); } else { status(v); } },
-              itemBuilder: (_) => [
-                PopupMenuItem(value: 'edit', child: Text(_t('تعديل','ویرایش'))),
-                PopupMenuItem(value: 'open', child: Text(_t('فتح المشاركة','بازکردن'))),
-                PopupMenuItem(value: 'paused', child: Text(_t('إيقاف مؤقت','توقف موقت'))),
-                PopupMenuItem(value: 'archived', child: Text(_t('أرشفة','بایگانی'))),
-              ],
-            ) else Icon(Icons.arrow_forward_ios_rounded, size: 15, color: colors.onSurfaceVariant),
-          ]),
-          if ((data['description'] as String? ?? '').isNotEmpty) ...[
+      child: InkWell(
+        onTap: open,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Container(
+                width: 42, height: 42,
+                decoration: BoxDecoration(color: colors.primaryContainer, borderRadius: BorderRadius.circular(13)),
+                child: Icon(Icons.volunteer_activism_outlined, color: colors.onPrimaryContainer, size: 22),
+              ),
+              const SizedBox(width: 10),
+              Expanded(child: Text(
+                data['title'] as String? ?? '',
+                style: TextStyle(color: colors.onSurface, fontWeight: FontWeight.bold, fontSize: 16),
+                maxLines: 2, overflow: TextOverflow.ellipsis,
+              )),
+              if (admin)
+                PopupMenuButton<String>(
+                  tooltip: _t('إدارة الختمة','مدیریت ختم'),
+                  onSelected: (value) { if (value == 'edit') { edit(); } else { status(value); } },
+                  itemBuilder: (_) => [
+                    PopupMenuItem(value: 'edit', child: Text(_t('تعديل','ویرایش'))),
+                    PopupMenuItem(value: 'open', child: Text(_t('فتح المشاركة','بازکردن'))),
+                    PopupMenuItem(value: 'paused', child: Text(_t('إيقاف مؤقت','توقف موقت'))),
+                    PopupMenuItem(value: 'archived', child: Text(_t('أرشفة','بایگانی'))),
+                  ],
+                )
+              else
+                Icon(Icons.chevron_left_rounded, color: colors.onSurfaceVariant),
+            ]),
+            if ((data['description'] as String? ?? '').isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(data['description'] as String, style: TextStyle(color: colors.onSurfaceVariant, height: 1.35, fontSize: 12), maxLines: 2, overflow: TextOverflow.ellipsis),
+            ],
+            const SizedBox(height: 11),
+            Wrap(spacing: 7, runSpacing: 7, children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                decoration: BoxDecoration(color: colors.secondaryContainer, borderRadius: BorderRadius.circular(18)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(stateIcon, size: 13, color: colors.onSecondaryContainer),
+                  const SizedBox(width: 5),
+                  Text(stateText, style: TextStyle(color: colors.onSecondaryContainer, fontSize: 11, fontWeight: FontWeight.w600)),
+                ]),
+              ),
+              _InfoChip(icon: Icons.volunteer_activism_outlined, text: _t('$intentionsCount نيات', '$intentionsCount نیت')),
+              if (createdAt.isNotEmpty) _InfoChip(icon: Icons.calendar_month_outlined, text: createdAt),
+            ]),
+            const SizedBox(height: 11),
+            Divider(height: 1, color: colors.outlineVariant),
             const SizedBox(height: 9),
-            Text(data['description'] as String, style: TextStyle(color: colors.onSurfaceVariant, height: 1.4), maxLines: 2, overflow: TextOverflow.ellipsis),
-          ],
-          const SizedBox(height: 12),
-          Wrap(spacing: 7, runSpacing: 7, children: [
-            Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6), decoration: BoxDecoration(color: colors.secondaryContainer, borderRadius: BorderRadius.circular(20)),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(stateIcon, size: 14, color: colors.onSecondaryContainer), const SizedBox(width: 5),
-                Text(stateText, style: TextStyle(color: colors.onSecondaryContainer, fontSize: 11, fontWeight: FontWeight.w600)),
-              ])),
-            _InfoChip(icon: Icons.volunteer_activism_outlined, text: _t('$count نيات', '$count نیت')),
-            if (createdAt.isNotEmpty) _InfoChip(icon: Icons.calendar_month_outlined, text: createdAt),
+            StreamBuilder<DocumentSnapshot<Map<String,dynamic>>>(
+              stream: FirebaseFirestore.instance.collection('group_khatma_stats').doc(id).snapshots(),
+              builder: (context, s) {
+                final values = s.data?.data() ?? const <String,dynamic>{};
+                return Row(children: [
+                  Icon(Icons.auto_stories_rounded, size: 17, color: colors.primary),
+                  const SizedBox(width: 5),
+                  Text('${values['totalReadings'] ?? 0} ${_t('قراءة','قرائت')}', style: TextStyle(color: colors.onSurface, fontSize: 12, fontWeight: FontWeight.w600)),
+                  const SizedBox(width: 13),
+                  Icon(Icons.people_alt_outlined, size: 17, color: colors.primary),
+                  const SizedBox(width: 5),
+                  Text('${values['totalParticipants'] ?? 0} ${_t('مشارك','مشارک')}', style: TextStyle(color: colors.onSurface, fontSize: 12, fontWeight: FontWeight.w600)),
+                  const Spacer(),
+                  Text(_t('التفاصيل','جزئیات'), style: TextStyle(color: colors.primary, fontSize: 12, fontWeight: FontWeight.bold)),
+                ]);
+              },
+            ),
           ]),
-          const SizedBox(height: 12),
-          Divider(height: 1, color: colors.outlineVariant),
-          const SizedBox(height: 10),
-          StreamBuilder<DocumentSnapshot<Map<String,dynamic>>>(
-            stream: FirebaseFirestore.instance.collection('group_khatma_stats').doc(id).snapshots(),
-            builder: (context, s) {
-              final v = s.data?.data() ?? const <String,dynamic>{};
-              return Row(children: [
-                Icon(Icons.auto_stories_rounded, size: 17, color: colors.primary), const SizedBox(width: 6),
-                Text('${v['totalReadings'] ?? 0} ${_t('قراءة','قرائت')}', style: TextStyle(color: colors.onSurface, fontSize: 12, fontWeight: FontWeight.w600)),
-                const SizedBox(width: 15),
-                Icon(Icons.people_alt_outlined, size: 17, color: colors.primary), const SizedBox(width: 6),
-                Text('${v['totalParticipants'] ?? 0} ${_t('مشارك','مشارک')}', style: TextStyle(color: colors.onSurface, fontSize: 12, fontWeight: FontWeight.w600)),
-                const Spacer(),
-                Text(_t('التفاصيل','جزئیات'), style: TextStyle(color: colors.primary, fontSize: 12, fontWeight: FontWeight.bold)),
-              ]);
-            },
-          ),
-        ]),
-      )),
+        ),
+      ),
     );
   }
 }
