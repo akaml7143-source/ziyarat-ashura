@@ -52,7 +52,6 @@ service cloud.firestore {
       let readId = request.resource.data.lastReadId;
       let read = getAfter(readPath(readId)).data;
       let cooldown = getAfter(cooldownPath(request.auth.uid)).data;
-      let submission = getAfter(requestPath(request.auth.uid, cooldown.lastRequestId)).data;
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'totalReadings', 'totalParticipants', 'intentionCounts',
           'updatedAt', 'lastReadId'
@@ -64,9 +63,6 @@ service cloud.firestore {
         && read.khatmaId is string
         && cooldown.lastReadId == readId
         && cooldown.lastRegisteredAt == request.time
-        && submission.readId == readId
-        && submission.khatmaId == read.khatmaId
-        && submission.createdAt == request.time
         && (
           statsId == 'global'
           ? request.resource.data.diff(resource.data).affectedKeys().hasOnly([
@@ -92,7 +88,6 @@ service cloud.firestore {
       let data = request.resource.data;
       let khatma = get(khatmaPath(data.khatmaId)).data;
       let cooldown = getAfter(cooldownPath(request.auth.uid)).data;
-      let submission = getAfter(requestPath(request.auth.uid, cooldown.lastRequestId)).data;
       return data.keys().hasOnly(['khatmaId', 'intention', 'dedication', 'createdAt'])
         && data.khatmaId is string
         && data.intention is string
@@ -103,9 +98,6 @@ service cloud.firestore {
         && data.intention in khatma.intentions
         && cooldown.lastRegisteredAt == request.time
         && cooldown.lastReadId == readId
-        && submission.readId == readId
-        && submission.khatmaId == data.khatmaId
-        && submission.createdAt == request.time
         && getAfter(statsPath(data.khatmaId)).data.lastReadId == readId
         && getAfter(globalStatsPath()).data.lastReadId == readId;
     }
