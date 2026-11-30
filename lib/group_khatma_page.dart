@@ -305,7 +305,7 @@ class _KhatmaDetailPageState extends State<KhatmaDetailPage>{
         final globalRef=db.collection('group_khatma_stats').doc('global');
         final cooldownRef=db.collection('group_khatma_user_cooldowns').doc(uid);
         final requestRef=db.collection('group_khatma_submission_requests').doc('${uid}_${requestId}');
-        final participantRef=db.collection('group_khatma_participants').doc(widget.id).collection('users').doc(uid);
+        final participantRef=db.collection('group_khatma_participants').doc(widget.id + '_' + uid);
         final globalParticipantRef=db.collection('group_khatma_global_participants').doc(uid);
         final recentRef=db.collection('group_khatma_recent_reads').doc(readId);
 
@@ -384,10 +384,10 @@ class _KhatmaDetailPageState extends State<KhatmaDetailPage>{
           'createdAt':FieldValue.serverTimestamp(),
         });
         if(!participantSnap.exists){
-          tx.set(participantRef,{'uid':uid,'joinedAt':FieldValue.serverTimestamp()});
+          tx.set(participantRef,{'uid':uid,'khatmaId':widget.id,'joinedAt':FieldValue.serverTimestamp()});
         }
         if(!globalParticipantSnap.exists){
-          tx.set(globalParticipantRef,{'uid':uid,'joinedAt':FieldValue.serverTimestamp()});
+          tx.set(globalParticipantRef,{'uid':uid,'khatmaId':widget.id,'joinedAt':FieldValue.serverTimestamp()});
         }
         return false;
       });
