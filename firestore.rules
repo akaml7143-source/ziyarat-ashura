@@ -203,10 +203,12 @@ service cloud.firestore {
       allow list: if false;
       allow create: if signedIn()
         && userId == request.auth.uid
-        && request.resource.data.keys().hasOnly(['uid', 'joinedAt'])
+        && request.resource.data.keys().hasOnly(['uid', 'khatmaId', 'joinedAt'])
         && request.resource.data.uid == request.auth.uid
+        && request.resource.data.khatmaId is string
         && request.resource.data.joinedAt == request.time
-        && getAfter(globalStatsPath()).data.lastReadId is string;
+        && getAfter(globalStatsPath()).data.lastReadId is string
+        && getAfter(readPath(getAfter(globalStatsPath()).data.lastReadId)).data.khatmaId == request.resource.data.khatmaId;
       allow update, delete: if false;
     }
 
