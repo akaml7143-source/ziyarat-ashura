@@ -69,7 +69,7 @@ async function submitReading(db, uid, requestId, readId, dedication = '') {
     const globalRef = doc(db, 'group_khatma_stats', 'global');
     const cooldownRef = doc(db, 'group_khatma_user_cooldowns', uid);
     const requestRef = doc(db, 'group_khatma_submission_requests', uid + '_' + requestId);
-    const participantRef = doc(db, 'group_khatma_participants', KHATMA_ID, 'users', uid);
+    const participantRef = doc(db, 'group_khatma_participants', KHATMA_ID + '_' + uid);
     const globalParticipantRef = doc(db, 'group_khatma_global_participants', uid);
     const recentRef = doc(db, 'group_khatma_recent_reads', readId);
 
@@ -121,10 +121,10 @@ async function submitReading(db, uid, requestId, readId, dedication = '') {
       createdAt: serverTimestamp(),
     });
     if (!participantSnap.exists()) {
-      tx.set(participantRef, { uid, joinedAt: serverTimestamp() });
+      tx.set(participantRef, { uid, khatmaId: KHATMA_ID, joinedAt: serverTimestamp() });
     }
     if (!globalParticipantSnap.exists()) {
-      tx.set(globalParticipantRef, { uid, joinedAt: serverTimestamp() });
+      tx.set(globalParticipantRef, { uid, khatmaId: KHATMA_ID, joinedAt: serverTimestamp() });
     }
     return false;
   });
