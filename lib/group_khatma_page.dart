@@ -81,7 +81,6 @@ class _GroupKhatmaPageState extends State<GroupKhatmaPage> {
     final title=TextEditingController(text:old?['title'] as String? ?? '');
     final desc=TextEditingController(text:old?['description'] as String? ?? '');
     final ints=TextEditingController(text:((old?['intentions'] as List?)??const []).join('\n'));
-    bool notifyOnCreate = true;
     final result=await showDialog<Map<String,dynamic>>(
       context:context,
       builder:(x)=>StatefulBuilder(builder:(x,setDialogState)=>AlertDialog(
@@ -90,13 +89,7 @@ class _GroupKhatmaPageState extends State<GroupKhatmaPage> {
           TextField(controller:title,maxLength:100,decoration:InputDecoration(labelText:_t('اسم الختمة','نام ختم'))),
           TextField(controller:desc,maxLines:3,maxLength:500,decoration:InputDecoration(labelText:_t('الوصف والإهداء','توضیحات و اهدا'))),
           TextField(controller:ints,maxLines:5,decoration:InputDecoration(labelText:_t('النيات، كل نية في سطر مستقل','نیت‌ها، هر نیت در یک خط'))),
-          if(old==null) SwitchListTile(
-            contentPadding:EdgeInsets.zero,
-            value:notifyOnCreate,
-            onChanged:(value)=>setDialogState(()=>notifyOnCreate=value),
-            title:Text(_t('إرسال إشعار عند نشر الختمة','ارسال اعلان هنگام انتشار ختم')),
-            subtitle:Text(_t('تنبيه المستخدمين بوجود ختمة جديدة.','به کاربران درباره ختم جدید اطلاع داده شود.')),
-          ),
+
         ])),
         actions:[
           TextButton(onPressed:()=>Navigator.pop(x),child:Text(_t('إلغاء','لغو'))),
@@ -107,7 +100,6 @@ class _GroupKhatmaPageState extends State<GroupKhatmaPage> {
               'title':title.text.trim(),
               'description':desc.text.trim(),
               'intentions':list,
-              if(old==null) 'notifyOnCreate':notifyOnCreate,
             });
           },child:Text(_t('حفظ','ذخیره'))),
         ],
