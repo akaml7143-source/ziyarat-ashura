@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:app_links/app_links.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
@@ -117,18 +116,70 @@ class _GroupKhatmaPageState extends State<GroupKhatmaPage> {
     title.dispose();desc.dispose();ints.dispose();return result;
   }
   Future<void> _create() async {
-    final d=await _form();if(d==null)return;
-    try{await FirebaseFunctions.instance.httpsCallable('createGroupKhatma').call(d);_msg(_t('تمت إضافة الختمة.','ختم افزوده شد.'));}
-    on FirebaseFunctionsException catch(e){_msg(e.message??e.code);}catch(e){_msg(e.toString());}
+    final data=await _form();
+    if(data==null)return;
+    final db=FirebaseFirestore.instance;
+    final khatmaRef=db.collection('group_khatmas').doc();
+    final statsRef=db.collection('group_khatma_stats').doc(khatmaRef.id);
+    final globalRef=db.collection('group_khatma_stats').doc('global');
+    try{
+      await db.runTransaction((tx) async {
+        final globalSnap=await tx.get(globalRef);
+        tx.set(khatmaRef,{
+          ...data,
+          'status':'open',
+          'createdAt':FieldValue.serverTimestamp(),
+          'updatedAt':FieldValue.serverTimestamp(),
+          'createdBy':FirebaseAuth.instance.currentUser!.uid,
+        });
+        tx.set(statsRef,{
+          'totalReadings':0,
+          'totalParticipants':0,
+          'intentionCounts':{for(final item in (data['intentions'] as List<String>)) item:0},
+          'updatedAt':FieldValue.serverTimestamp(),
+        });
+        if(!globalSnap.exists){
+          tx.set(globalRef,{
+            'totalReadings':0,
+            'totalParticipants':0,
+            'updatedAt':FieldValue.serverTimestamp(),
+          });
+        }
+      });
+      _msg(_t('تمت إضافة الختمة.','ختم افزوده شد.'));
+    }on FirebaseException catch(e){_msg(e.message??e.code);}catch(e){_msg(e.toString());}
   }
+
   Future<void> _edit(String id,Map<String,dynamic> old) async {
-    final d=await _form(old);if(d==null)return;
-    try{await FirebaseFunctions.instance.httpsCallable('updateGroupKhatma').call({'khatmaId':id,...d});_msg(_t('تم تحديث الختمة.','ختم به‌روزرسانی شد.'));}
-    on FirebaseFunctionsException catch(e){_msg(e.message??e.code);}catch(e){_msg(e.toString());}
+    final data=await _form(old);
+    if(data==null)return;
+    final db=FirebaseFirestore.instance;
+    final khatmaRef=db.collection('group_khatmas').doc(id);
+    final statsRef=db.collection('group_khatma_stats').doc(id);
+    try{
+      await db.runTransaction((tx) async {
+        final khatmaSnap=await tx.get(khatmaRef);
+        final statsSnap=await tx.get(statsRef);
+        if(!khatmaSnap.exists||!statsSnap.exists)throw StateError(_t('الختمة غير موجودة.','ختم یافت نشد.'));
+        final oldCounts=Map<String,dynamic>.from(statsSnap.data()?['intentionCounts'] as Map? ?? const {});
+        final nextCounts=<String,dynamic>{...oldCounts};
+        for(final item in (data['intentions'] as List<String>)){
+          nextCounts.putIfAbsent(item,()=>0);
+        }
+        tx.update(khatmaRef,{...data,'updatedAt':FieldValue.serverTimestamp()});
+        tx.update(statsRef,{'intentionCounts':nextCounts,'updatedAt':FieldValue.serverTimestamp()});
+      });
+      _msg(_t('تم تحديث الختمة.','ختم به‌روزرسانی شد.'));
+    }on FirebaseException catch(e){_msg(e.message??e.code);}catch(e){_msg(e.toString());}
   }
+
   Future<void> _status(String id,String status) async {
-    try{await FirebaseFunctions.instance.httpsCallable('setGroupKhatmaStatus').call({'khatmaId':id,'status':status});}
-    on FirebaseFunctionsException catch(e){_msg(e.message??e.code);}catch(e){_msg(e.toString());}
+    try{
+      await FirebaseFirestore.instance.collection('group_khatmas').doc(id).update({
+        'status':status,
+        'updatedAt':FieldValue.serverTimestamp(),
+      });
+    }on FirebaseException catch(e){_msg(e.message??e.code);}catch(e){_msg(e.toString());}
   }
 
   @override
@@ -225,6 +276,7 @@ class KhatmaDetailPage extends StatefulWidget {
 }
 class _KhatmaDetailPageState extends State<KhatmaDetailPage>{
   String? intention;bool busy=false;String? pendingRequestId;
+  String? pendingReadId;
   final dedicationController = TextEditingController();
   @override
   void dispose(){dedicationController.dispose();super.dispose();}
@@ -235,23 +287,124 @@ class _KhatmaDetailPageState extends State<KhatmaDetailPage>{
   }
   Future<void> _record()async{
     if(intention==null||busy)return;
+    final uid=FirebaseAuth.instance.currentUser?.uid;
+    if(uid==null){
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(_t('تعذر تحديد حساب المشاركة. أعد فتح الصفحة.','حساب مشارکت شناسایی نشد. صفحه را دوباره باز کنید.'))));
+      return;
+    }
     setState(()=>busy=true);
-    pendingRequestId ??= '${DateTime.now().microsecondsSinceEpoch}_${identityHashCode(Object())}';
+    final db=FirebaseFirestore.instance;
+    pendingRequestId ??= DateTime.now().microsecondsSinceEpoch.toString();
+    pendingReadId ??= db.collection('group_khatma_recent_reads').doc().id;
+    final requestId=pendingRequestId!;
+    final readId=pendingReadId!;
     try{
-      await FirebaseFunctions.instance.httpsCallable('recordGroupKhatmaReading').call({
-        'khatmaId':widget.id,
-        'intention':intention,
-        'dedication':dedicationController.text.trim(),
-        'requestId':pendingRequestId,
+      final result=await db.runTransaction<bool>((tx) async {
+        final khatmaRef=db.collection('group_khatmas').doc(widget.id);
+        final statsRef=db.collection('group_khatma_stats').doc(widget.id);
+        final globalRef=db.collection('group_khatma_stats').doc('global');
+        final cooldownRef=db.collection('group_khatma_user_cooldowns').doc(uid);
+        final requestRef=db.collection('group_khatma_submission_requests').doc('${uid}_${requestId}');
+        final participantRef=db.collection('group_khatma_participants').doc(widget.id).collection('users').doc(uid);
+        final globalParticipantRef=db.collection('group_khatma_global_participants').doc(uid);
+        final recentRef=db.collection('group_khatma_recent_reads').doc(readId);
+
+        // Read every document before writing so Firestore can retry atomically.
+        final requestSnap=await tx.get(requestRef);
+        if(requestSnap.exists){
+          if(requestSnap.data()?['khatmaId']==widget.id)return true;
+          throw StateError(_t('معرّف الطلب مستخدم مسبقاً. أعد المحاولة.','شناسه درخواست قبلاً استفاده شده است.'));
+        }
+        final khatmaSnap=await tx.get(khatmaRef);
+        final statsSnap=await tx.get(statsRef);
+        final globalSnap=await tx.get(globalRef);
+        final cooldownSnap=await tx.get(cooldownRef);
+        final participantSnap=await tx.get(participantRef);
+        final globalParticipantSnap=await tx.get(globalParticipantRef);
+
+        if(!khatmaSnap.exists||!statsSnap.exists||!globalSnap.exists){
+          throw StateError(_t('الختمة غير موجودة أو لم تجهز بعد.','ختم وجود ندارد یا هنوز آماده نیست.'));
+        }
+        final khatma=khatmaSnap.data()!;
+        if(khatma['status']!='open'){
+          throw StateError(_t('هذه الختمة لا تستقبل قراءات حالياً.','این ختم در حال حاضر قرائت نمی‌پذیرد.'));
+        }
+        final intentions=(khatma['intentions'] as List?)?.whereType<String>().toList()??<String>[];
+        if(!intentions.contains(intention)){
+          throw StateError(_t('النية المختارة لا تتبع هذه الختمة.','نیت انتخاب‌شده مربوط به این ختم نیست.'));
+        }
+
+        final last=cooldownSnap.data()?['lastRegisteredAt'] as Timestamp?;
+        if(last!=null){
+          final elapsed=DateTime.now().difference(last.toDate());
+          if(elapsed< const Duration(minutes:15)){
+            final remaining=const Duration(minutes:15)-elapsed;
+            throw StateError(_t(
+              'يمكنك تسجيل قراءة جديدة بعد ${remaining.inMinutes+1} دقيقة.',
+              'پس از ${remaining.inMinutes+1} دقیقه می‌توانید قرائت دیگری ثبت کنید.',
+            ));
+          }
+        }
+
+        final stats=statsSnap.data()!;
+        final global=globalSnap.data()!;
+        final counts=Map<String,dynamic>.from(stats['intentionCounts'] as Map? ?? const {});
+        counts[intention!]=(counts[intention!] as num? ?? 0).toInt()+1;
+
+        tx.update(statsRef,{
+          'totalReadings':((stats['totalReadings'] as num?)?.toInt()??0)+1,
+          'totalParticipants':((stats['totalParticipants'] as num?)?.toInt()??0)+(participantSnap.exists?0:1),
+          'intentionCounts':counts,
+          'updatedAt':FieldValue.serverTimestamp(),
+          'lastReadId':readId,
+        });
+        tx.update(globalRef,{
+          'totalReadings':((global['totalReadings'] as num?)?.toInt()??0)+1,
+          'totalParticipants':((global['totalParticipants'] as num?)?.toInt()??0)+(globalParticipantSnap.exists?0:1),
+          'updatedAt':FieldValue.serverTimestamp(),
+          'lastReadId':readId,
+        });
+        tx.set(cooldownRef,{
+          'lastRegisteredAt':FieldValue.serverTimestamp(),
+          'lastReadId':readId,
+          'lastRequestId':requestId,
+          'lastKhatmaId':widget.id,
+        });
+        tx.set(requestRef,{
+          'uid':uid,
+          'requestId':requestId,
+          'khatmaId':widget.id,
+          'readId':readId,
+          'createdAt':FieldValue.serverTimestamp(),
+        });
+        tx.set(recentRef,{
+          'khatmaId':widget.id,
+          'intention':intention,
+          'dedication':dedicationController.text.trim(),
+          'createdAt':FieldValue.serverTimestamp(),
+        });
+        if(!participantSnap.exists){
+          tx.set(participantRef,{'uid':uid,'joinedAt':FieldValue.serverTimestamp()});
+        }
+        if(!globalParticipantSnap.exists){
+          tx.set(globalParticipantRef,{'uid':uid,'joinedAt':FieldValue.serverTimestamp()});
+        }
+        return false;
       });
+
       pendingRequestId=null;
-      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(_t('فِي مِيزَانِ حَسَنَاتِكُمْ إِنْ شَاءَ اللهُ','ان‌شاءالله در ترازوی حسنات شما باشد'))));
-    }on FirebaseFunctionsException catch(e){
-      final ms=e.details is Map?(e.details['retryAfterMs'] as num?)?.toInt():null;
-      final msg=ms!=null&&ms>0?_t('يمكنك تسجيل قراءة جديدة بعد ${(ms/60000).ceil()} دقيقة.','پس از ${(ms/60000).ceil()} دقیقه می‌توانید قرائت دیگری ثبت کنید.'):(e.message??e.code);
-      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(msg)));
+      pendingReadId=null;
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(_t(
+        result?'فِي مِيزَانِ حَسَنَاتِكُمْ إِنْ شَاءَ اللهُ':'فِي مِيزَانِ حَسَنَاتِكُمْ إِنْ شَاءَ اللهُ',
+        'ان‌شاءالله در ترازوی حسنات شما باشد',
+      ))));
+    }on FirebaseException catch(e){
+      final message=e.code=='permission-denied'
+        ?_t('تعذر اعتماد التسجيل. تحقق من حالة الختمة ومدة الانتظار ثم حاول مجدداً.','ثبت تأیید نشد. وضعیت ختم و زمان انتظار را بررسی کنید.')
+        :(e.message??e.code);
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(message)));
     }catch(e){
-      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString().replaceFirst('Bad state: ',''))));
     }finally{
       if(mounted)setState(()=>busy=false);
     }
