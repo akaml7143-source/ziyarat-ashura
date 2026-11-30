@@ -1,13 +1,13 @@
-name: Deploy Firebase announcement service
+name: Deploy Firebase Firestore rules and indexes
 
 on:
   push:
     branches:
       - main
     paths:
-      - 'functions/**'
-      - 'firebase.json'
       - 'firestore.rules'
+      - 'firestore.indexes.json'
+      - 'firebase.json'
       - '.github/workflows/deploy-firebase.yml'
   workflow_dispatch:
 
@@ -16,14 +16,11 @@ permissions:
   id-token: write
 
 jobs:
-  deploy:
+  deploy-firestore:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Validate Cloud Functions JavaScript
-        run: node --check functions/index.js
 
       - name: Authenticate with Google Cloud using Workload Identity Federation
         id: auth
@@ -40,11 +37,7 @@ jobs:
       - name: Install Firebase CLI
         run: npm install --global firebase-tools@15.22.3
 
-      - name: Install function dependencies
-        working-directory: functions
-        run: npm install --omit=dev
-
-      - name: Deploy function and Firestore rules
+      - name: Deploy Firestore rules and indexes only (Spark-compatible)
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ steps.auth.outputs.credentials_file_path }}
-        run: firebase deploy --only functions,firestore:rules,firestore:indexes --project ziyarat-ashura-796c7-f1300 --non-interactive
+        run: firebase deploy --only firestore:rules,firestore:indexes --project ziyarat-ashura-796c7-f1300 --non-interactive
