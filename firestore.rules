@@ -16,6 +16,97 @@ service cloud.firestore {
       return signedIn() && request.auth.uid == conversationId;
     }
 
+    function khatmaPath(khatmaId) {
+      return /databases/$(database)/documents/group_khatmas/$(khatmaId);
+    }
+
+    function statsPath(statsId) {
+      return /databases/$(database)/documents/group_khatma_stats/$(statsId);
+    }
+
+    function globalStatsPath() {
+      return /databases/$(database)/documents/group_khatma_stats/global;
+    }
+
+    function cooldownPath(uid) {
+      return /databases/$(database)/documents/group_khatma_user_cooldowns/$(uid);
+    }
+
+    function readPath(readId) {
+      return /databases/$(database)/documents/group_khatma_recent_reads/$(readId);
+    }
+
+    function requestPath(uid, requestId) {
+      return /databases/$(database)/documents/group_khatma_submission_requests/$(uid + "_" + requestId);
+    }
+
+    function participantPath(khatmaId, uid) {
+      return /databases/$(database)/documents/group_khatma_participants/$(khatmaId)/users/$(uid);
+    }
+
+    function globalParticipantPath(uid) {
+      return /databases/$(database)/documents/group_khatma_global_participants/$(uid);
+    }
+
+    function validKhatmaStatsUpdate(statsId) {
+      let readId = request.resource.data.lastReadId;
+      let read = getAfter(readPath(readId)).data;
+      let cooldown = getAfter(cooldownPath(request.auth.uid)).data;
+      let submission = getAfter(requestPath(request.auth.uid, cooldown.lastRequestId)).data;
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'totalReadings', 'totalParticipants', 'intentionCounts',
+          'updatedAt', 'lastReadId'
+        ])
+        && request.resource.data.totalReadings == resource.data.totalReadings + 1
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.lastReadId == readId
+        && read.createdAt == request.time
+        && read.khatmaId is string
+        && cooldown.lastReadId == readId
+        && cooldown.lastRegisteredAt == request.time
+        && submission.readId == readId
+        && submission.khatmaId == read.khatmaId
+        && submission.createdAt == request.time
+        && (
+          statsId == 'global'
+          ? request.resource.data.totalParticipants ==
+              resource.data.totalParticipants +
+              (exists(globalParticipantPath(request.auth.uid)) ? 0 : 1)
+            && existsAfter(globalParticipantPath(request.auth.uid))
+          : request.resource.data.totalParticipants ==
+              resource.data.totalParticipants +
+              (exists(participantPath(statsId, request.auth.uid)) ? 0 : 1)
+            && existsAfter(participantPath(statsId, request.auth.uid))
+            && read.khatmaId == statsId
+            && request.resource.data.intentionCounts.diff(resource.data.intentionCounts)
+                .affectedKeys().hasOnly([read.intention])
+            && request.resource.data.intentionCounts[read.intention] ==
+                resource.data.intentionCounts.get(read.intention, 0) + 1
+        );
+    }
+
+    function validRecentReadCreate(readId) {
+      let data = request.resource.data;
+      let khatma = get(khatmaPath(data.khatmaId)).data;
+      let cooldown = getAfter(cooldownPath(request.auth.uid)).data;
+      let submission = getAfter(requestPath(request.auth.uid, cooldown.lastRequestId)).data;
+      return data.keys().hasOnly(['khatmaId', 'intention', 'dedication', 'createdAt'])
+        && data.khatmaId is string
+        && data.intention is string
+        && data.dedication is string
+        && data.dedication.size() <= 100
+        && data.createdAt == request.time
+        && khatma.status == 'open'
+        && data.intention in khatma.intentions
+        && cooldown.lastRegisteredAt == request.time
+        && cooldown.lastReadId == readId
+        && submission.readId == readId
+        && submission.khatmaId == data.khatmaId
+        && submission.createdAt == request.time
+        && getAfter(statsPath(data.khatmaId)).data.lastReadId == readId
+        && getAfter(globalStatsPath()).data.lastReadId == readId;
+    }
+
     match /app_updates/{updateId} {
       allow read: if true;
       allow create: if isOwner()
@@ -42,69 +133,125 @@ service cloud.firestore {
 
     match /conversations/{conversationId} {
       allow read: if isOwner() || isConversationUser(conversationId);
-
       allow create: if isOwner()
         || (isConversationUser(conversationId)
           && request.resource.data.uid == request.auth.uid);
-
       allow update: if isOwner()
         || (isConversationUser(conversationId)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['updatedAt'])
           && request.resource.data.updatedAt == request.time);
-
       allow delete: if isOwner();
 
       match /messages/{messageId} {
         allow read: if isOwner() || isConversationUser(conversationId);
-
         allow create: if signedIn()
           && (isOwner() || isConversationUser(conversationId))
-          && request.resource.data.keys().hasOnly([
-            'senderUid', 'text', 'createdAt'
-          ])
+          && request.resource.data.keys().hasOnly(['senderUid', 'text', 'createdAt'])
           && request.resource.data.senderUid == request.auth.uid
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0
           && request.resource.data.text.size() <= 2000
           && request.resource.data.createdAt == request.time;
-
         allow update, delete: if false;
       }
     }
 
-    // Public read-only data for the group khatma counters and status.
-    // All writes are performed by trusted Cloud Functions.
+    // Khatma definitions and administration remain restricted to the owner.
     match /group_khatmas/{khatmaId} {
       allow read: if true;
-      allow create, update, delete: if false;
+      allow create, update: if isOwner();
+      allow delete: if false;
     }
 
+    // A reading can increment counters only as part of the same atomic
+    // transaction that creates its public time-only record and private guards.
     match /group_khatma_stats/{statsId} {
       allow read: if true;
-      allow create, update, delete: if false;
+      allow create: if isOwner();
+      allow update: if isOwner() || (signedIn() && validKhatmaStatsUpdate(statsId));
+      allow delete: if false;
     }
 
     match /group_khatma_recent_reads/{readId} {
       allow read: if true;
-      allow create, update, delete: if false;
+      allow create: if signedIn() && validRecentReadCreate(readId);
+      allow update, delete: if false;
     }
 
-    // Per-user cooldowns and participation records are private and server-managed.
     match /group_khatma_user_cooldowns/{userId} {
-      allow read, write: if false;
+      allow get: if signedIn() && userId == request.auth.uid;
+      allow list: if false;
+      allow create: if signedIn()
+        && userId == request.auth.uid
+        && request.resource.data.keys().hasOnly([
+          'lastRegisteredAt', 'lastReadId', 'lastRequestId', 'lastKhatmaId'
+        ])
+        && request.resource.data.lastRegisteredAt == request.time
+        && request.resource.data.lastReadId is string
+        && request.resource.data.lastRequestId is string
+        && request.resource.data.lastKhatmaId is string
+        && getAfter(readPath(request.resource.data.lastReadId)).data.khatmaId ==
+            request.resource.data.lastKhatmaId
+        && getAfter(requestPath(userId, request.resource.data.lastRequestId)).data.readId ==
+            request.resource.data.lastReadId;
+      allow update: if signedIn()
+        && userId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'lastRegisteredAt', 'lastReadId', 'lastRequestId', 'lastKhatmaId'
+        ])
+        && (request.time - resource.data.lastRegisteredAt) >= duration.value(15, 'm')
+        && request.resource.data.lastRegisteredAt == request.time
+        && request.resource.data.lastReadId is string
+        && request.resource.data.lastRequestId is string
+        && request.resource.data.lastKhatmaId is string
+        && getAfter(readPath(request.resource.data.lastReadId)).data.khatmaId ==
+            request.resource.data.lastKhatmaId
+        && getAfter(requestPath(userId, request.resource.data.lastRequestId)).data.readId ==
+            request.resource.data.lastReadId;
+      allow delete: if false;
     }
 
-    match /group_khatma_participants/{participantId} {
-      allow read, write: if false;
+    match /group_khatma_participants/{khatmaId}/users/{userId} {
+      allow get: if signedIn() && userId == request.auth.uid;
+      allow list: if false;
+      allow create: if signedIn()
+        && userId == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'joinedAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.joinedAt == request.time
+        && existsAfter(readPath(getAfter(statsPath(khatmaId)).data.lastReadId))
+        && getAfter(readPath(getAfter(statsPath(khatmaId)).data.lastReadId)).data.khatmaId == khatmaId;
+      allow update, delete: if false;
     }
 
     match /group_khatma_global_participants/{userId} {
-      allow read, write: if false;
+      allow get: if signedIn() && userId == request.auth.uid;
+      allow list: if false;
+      allow create: if signedIn()
+        && userId == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'joinedAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.joinedAt == request.time
+        && existsAfter(readPath(getAfter(globalStatsPath()).data.lastReadId))
+        && getAfter(readPath(getAfter(globalStatsPath()).data.lastReadId)).data.khatmaId is string;
+      allow update, delete: if false;
     }
 
-    // Idempotency keys make a retried reading request count only once.
-    match /group_khatma_submission_requests/{requestId} {
-      allow read, write: if false;
+    match /group_khatma_submission_requests/{requestDocId} {
+      allow get: if signedIn() && resource.data.uid == request.auth.uid;
+      allow list: if false;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'requestId', 'khatmaId', 'readId', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.requestId is string
+        && request.resource.data.khatmaId is string
+        && request.resource.data.readId is string
+        && request.resource.data.createdAt == request.time
+        && requestDocId == request.auth.uid + '_' + request.resource.data.requestId
+        && getAfter(readPath(request.resource.data.readId)).data.khatmaId == request.resource.data.khatmaId
+        && getAfter(cooldownPath(request.auth.uid)).data.lastReadId == request.resource.data.readId
+        && getAfter(cooldownPath(request.auth.uid)).data.lastRequestId == request.resource.data.requestId;
+      allow update, delete: if false;
     }
   }
 }
