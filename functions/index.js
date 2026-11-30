@@ -7,7 +7,7 @@ const { getFirestore, FieldValue, Timestamp } = require("firebase-admin/firestor
 
 initializeApp();
 
-const OWNER_UID = "WvoTCtdUdYhbMluOwfwmBg6CJSL2";
+const OWNER_UID = "Yh63jtLEhphtI2F80PPwLjxYuVi1";
 
 exports.broadcastAppAnnouncement = onDocumentCreated(
   { document: "app_updates/{announcementId}", retry: true },
