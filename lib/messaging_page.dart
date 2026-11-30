@@ -3,7 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'app_localization.dart';
 
-const String ashuraOwnerUid = 'WvoTCtdUdYhbMluOwfwmBg6CJSL2';
+const String ashuraOwnerUid = 'Yh63jtLEhphtI2F80PPwLjxYuVi1';
 
 class MessagingEntryPage extends StatelessWidget {
   const MessagingEntryPage({super.key});
