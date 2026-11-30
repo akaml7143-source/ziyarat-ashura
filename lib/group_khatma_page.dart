@@ -8,7 +8,7 @@ import 'package:flutter/material.dart';
 import 'app_localization.dart';
 import 'package:share_plus/share_plus.dart';
 
-const _ownerUid = 'WvoTCtdUdYhbMluOwfwmBg6CJSL2';
+const _ownerUid = 'Yh63jtLEhphtI2F80PPwLjxYuVi1';
 const _gold = Color(0xFFFFD700);
 String _t(String ar, String fa) => appLanguage.value == 'fa' ? fa : ar;
 
