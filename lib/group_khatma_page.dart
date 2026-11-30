@@ -177,11 +177,23 @@ class _GroupKhatmaPageState extends State<GroupKhatmaPage> {
   @override
   Widget build(BuildContext context) {
     if(loading)return const Center(child:CircularProgressIndicator());
-    if(error!=null)return Center(child:Text(error!,textAlign:TextAlign.center));
+    if(error!=null)return ListView(padding:const EdgeInsets.all(14),children:[
+      Text(error!,textAlign:TextAlign.center),
+      const SizedBox(height:12),
+      if(isOwner) ElevatedButton.icon(onPressed:_create,icon:const Icon(Icons.add),label:Text(_t('إضافة ختمة جديدة','افزودن ختم جدید')))
+      else Align(alignment:AlignmentDirectional.centerEnd,child:TextButton.icon(onPressed:_login,icon:const Icon(Icons.admin_panel_settings),label:Text(_t('دخول الإدارة','ورود مدیریت')))),
+    ]);
     return StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(
       stream:FirebaseFirestore.instance.collection('group_khatmas').orderBy('createdAt',descending:true).snapshots(),
       builder:(context,s){
-        if(s.hasError)return Center(child:Text(_t('تعذر تحميل الختمات.','بارگذاری ختم‌ها ناموفق بود.')));
+        if(s.hasError)return ListView(padding:const EdgeInsets.all(14),children:[
+          const _GlobalStats(),
+          const SizedBox(height:12),
+          if(isOwner) ElevatedButton.icon(onPressed:_create,icon:const Icon(Icons.add),label:Text(_t('إضافة ختمة جديدة','افزودن ختم جدید')))
+          else Align(alignment:AlignmentDirectional.centerEnd,child:TextButton.icon(onPressed:_login,icon:const Icon(Icons.admin_panel_settings),label:Text(_t('دخول الإدارة','ورود مدیریت')))),
+          const SizedBox(height:12),
+          Text(_t('تعذر تحميل الختمات. يمكنك تسجيل دخول الإدارة أو المحاولة لاحقاً.','بارگذاری ختم‌ها ناموفق بود. می‌توانید وارد مدیریت شوید یا بعداً دوباره تلاش کنید.'),textAlign:TextAlign.center),
+        ]);
         if(!s.hasData)return const Center(child:CircularProgressIndicator());
         final docs=s.data!.docs;
         return ListView(padding:const EdgeInsets.all(14),children:[
