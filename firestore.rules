@@ -190,7 +190,17 @@ service cloud.firestore {
 
     match /group_khatma_participants/{participantId} {
       allow get: if signedIn()
-        && participantId.matches('^' + request.resource.data.get('khatmaId', '') + '_' + request.auth.uid + '
+        && participantId.matches('.*_' + request.auth.uid);
+      allow list: if false;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'khatmaId', 'joinedAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.khatmaId is string
+        && participantId == request.resource.data.khatmaId + '_' + request.auth.uid
+        && request.resource.data.joinedAt == request.time
+        && getAfter(readPath(getAfter(statsPath(request.resource.data.khatmaId)).data.lastReadId)).data.khatmaId == request.resource.data.khatmaId;
+      allow update, delete: if false;
+    }
 
     match /group_khatma_global_participants/{userId} {
       allow get: if signedIn() && userId == request.auth.uid;
