@@ -170,9 +170,7 @@ service cloud.firestore {
         && request.resource.data.lastRegisteredAt == request.time
         && request.resource.data.lastReadId is string
         && request.resource.data.lastRequestId is string
-        && request.resource.data.lastKhatmaId is string
-        && getAfter(readPath(request.resource.data.lastReadId)).data.khatmaId == request.resource.data.lastKhatmaId
-        && getAfter(requestPath(userId, request.resource.data.lastRequestId)).data.readId == request.resource.data.lastReadId;
+        && request.resource.data.lastKhatmaId is string;
       allow update: if signedIn()
         && userId == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
@@ -182,9 +180,7 @@ service cloud.firestore {
         && request.resource.data.lastRegisteredAt == request.time
         && request.resource.data.lastReadId is string
         && request.resource.data.lastRequestId is string
-        && request.resource.data.lastKhatmaId is string
-        && getAfter(readPath(request.resource.data.lastReadId)).data.khatmaId == request.resource.data.lastKhatmaId
-        && getAfter(requestPath(userId, request.resource.data.lastRequestId)).data.readId == request.resource.data.lastReadId;
+        && request.resource.data.lastKhatmaId is string;
       allow delete: if false;
     }
 
@@ -198,7 +194,7 @@ service cloud.firestore {
         && request.resource.data.khatmaId is string
         && participantId == request.resource.data.khatmaId + '_' + request.auth.uid
         && request.resource.data.joinedAt == request.time
-        && getAfter(readPath(getAfter(statsPath(request.resource.data.khatmaId)).data.lastReadId)).data.khatmaId == request.resource.data.khatmaId;
+        && getAfter(statsPath(request.resource.data.khatmaId)).data.lastReadId is string;
       allow update, delete: if false;
     }
 
@@ -210,7 +206,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['uid', 'joinedAt'])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.joinedAt == request.time
-        && getAfter(readPath(getAfter(globalStatsPath()).data.lastReadId)).data.khatmaId is string;
+        && getAfter(globalStatsPath()).data.lastReadId is string;
       allow update, delete: if false;
     }
 
