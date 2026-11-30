@@ -12,10 +12,10 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyD6ZtHvfUDA3y6zFDnc5PCJlOgfFR3R4Xw',
-    appId: '1:617449113035:android:6670d3f645394232aaa24e',
-    messagingSenderId: '617449113035',
-    projectId: 'ziyarat-ashura-796c7',
-    storageBucket: 'ziyarat-ashura-796c7.firebasestorage.app',
+    apiKey: 'AIzaSyBbWeJi7M6gM9uX8bYQODtQZUWHxC9EgwA',
+    appId: '1:6624938673:android:d7f44520373fef1fe77090',
+    messagingSenderId: '6624938673',
+    projectId: 'ziyarat-ashura-796c7-f1300',
+    storageBucket: 'ziyarat-ashura-796c7-f1300.firebasestorage.app',
   );
 }
