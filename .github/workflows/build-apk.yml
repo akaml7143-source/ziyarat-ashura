@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - main
+      - feature/free-khatma-spark
   pull_request:
     branches:
       - main
